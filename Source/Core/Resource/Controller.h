@@ -131,7 +131,7 @@ public:
             );
         }
 
-        // 2. Load user database (users.local.json, else the repository's users.json)
+        // 2. Load user database (shared folder, else users.local.json, else the repository's users.json)
         nlohmann::json users;
         std::string usersSource;
         if (!AuthStore::LoadUsers(users, usersSource)) {

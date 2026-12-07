@@ -47,3 +47,6 @@ api_build.log
 Third-Party/.DS_Store
 .DS_Store
 .DS_Store
+
+# Users and token signing key of this API installation (see Tools/ManageUsers.py)
+/Source/Core/Config/*.local*

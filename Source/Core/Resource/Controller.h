@@ -21,10 +21,14 @@
 
 
 
-std::string userRole;
 
+#include <Util/AuthStore.hpp>
 
-#define CONFIG_PATH "../Source/Core/Config/users.json"
+// Roles that may use the NES and VSDA routes. "admin" may also change other
+// users' simulations (NES checks that) and see /Diagnostic/Status.
+static bool RoleMayUseNES(const std::string& _Role) {
+    return _Role == "admin" || _Role == "user";
+}
 
 #define CHECK_JWT_OR_UNAUTHORIZED(request, roleOut, usernameOut) \
     do { \
@@ -55,7 +59,7 @@ std::string userRole;
         } \
     } while(false)
 
-static std::string addRequestUsernameToRPCBody(const std::string& body, const std::string& username) {
+static std::string addRequestUsernameToRPCBody(const std::string& body, const std::string& username, const std::string& role) {
     nlohmann::json requests;
     try {
         requests = nlohmann::json::parse(body);
@@ -73,6 +77,7 @@ static std::string addRequestUsernameToRPCBody(const std::string& body, const st
         for (auto& item : requestItem.items()) {
             if (item.key() != "ReqID" && item.value().is_object()) {
                 item.value()["RequestUsername"] = username;
+                item.value()["RequestUserRole"] = role;
             }
         }
     }
@@ -126,38 +131,32 @@ public:
             );
         }
 
-        // 2. Load user database
-        std::ifstream file(CONFIG_PATH);
-        if (!file) {
-            OATPP_LOGE("Auth", "Failed to open users.json");
+        // 2. Load user database (users.local.json, else the repository's users.json)
+        nlohmann::json users;
+        std::string usersSource;
+        if (!AuthStore::LoadUsers(users, usersSource)) {
+            OATPP_LOGE("Auth", "No usable users file (%s)", usersSource.c_str());
             return createResponse(
                 oatpp::web::protocol::http::Status::CODE_500,
                 "Service unavailable"
             );
         }
 
-        // 3. Parse JSON
-        nlohmann::json users;
-        try {
-            file >> users;
-        } catch (const nlohmann::json::exception& e) {
-            OATPP_LOGE("Auth", "Invalid users.json format: %s", e.what());
-            return createResponse(
-                oatpp::web::protocol::http::Status::CODE_500,
-                "Service configuration error"
-            );
-        }
-
-        // 4. Authenticate
+        // 3. Authenticate: the user must exist and the password must match.
         std::string username = loginDTO->Username->c_str();
         std::string password = loginDTO->Password->c_str();
 
-        if (!users.contains(username)) {
+        bool plaintext = false;
+        if (!users.contains(username) || !AuthStore::VerifyPassword(users[username], password, plaintext)) {
             OATPP_LOGI("Auth", "Failed login attempt for user '%s'", username.c_str());
             return createResponse(
                 oatpp::web::protocol::http::Status::CODE_401,
                 "Invalid credentials"
             );
+        }
+        if (plaintext) {
+            OATPP_LOGW("Auth", "User '%s' has a plain-text password in %s; use Tools/ManageUsers.py to store a hash",
+                       username.c_str(), usersSource.c_str());
         }
 
         // 5. Generate token
@@ -194,13 +193,13 @@ ENDPOINT("POST", "/VSDA", vsda, REQUEST(std::shared_ptr<IncomingRequest>, reques
   std::string username;
   CHECK_JWT_OR_UNAUTHORIZED(request, userRole, username);
   
-  if (userRole != "admin") {
-      OATPP_LOGE("VSDA", "User role '%s' is not admin", userRole.c_str());
-      return createResponse(Status::CODE_403, "Admin access required");
+  if (!RoleMayUseNES(userRole)) {
+      OATPP_LOGE("VSDA", "User role '%s' may not use VSDA", userRole.c_str());
+      return createResponse(Status::CODE_403, "User role may not use VSDA");
   }
 
   // Inject authenticated username so NES can place outputs under that user root.
-  std::string body = addRequestUsernameToRPCBody(request->readBodyToString(), username);
+  std::string body = addRequestUsernameToRPCBody(request->readBodyToString(), username, userRole);
   
   std::string UpstreamResponseStr = "";
   
@@ -223,14 +222,14 @@ ENDPOINT("POST", "/NES", nes, REQUEST(std::shared_ptr<IncomingRequest>, request)
     std::string username;
     CHECK_JWT_OR_UNAUTHORIZED(request, userRole, username);
     
-    if (userRole != "admin") {
-        OATPP_LOGE("NES", "User role '%s' is not admin", userRole.c_str());
-        return createResponse(Status::CODE_403, "Admin access required");
+    if (!RoleMayUseNES(userRole)) {
+        OATPP_LOGE("NES", "User role '%s' may not use NES", userRole.c_str());
+        return createResponse(Status::CODE_403, "User role may not use NES");
     }
 
 
     std::string UpstreamResponseStr = "";
-    std::string body = addRequestUsernameToRPCBody(request->readBodyToString(), username);
+    std::string body = addRequestUsernameToRPCBody(request->readBodyToString(), username, userRole);
     bool UpstreamStatus = NESQueryJSON(Server_->GetNESClient(), Server_->IsNESClientHealthy_, "NES", body, &UpstreamResponseStr);
     if (!UpstreamStatus) {
       printf("Upstream status fail\n");  
@@ -325,7 +324,8 @@ ENDPOINT("POST", "/NES", nes, REQUEST(std::shared_ptr<IncomingRequest>, request)
          REQUEST(std::shared_ptr<IncomingRequest>, request)) {
     
     
-    // 1. Validate JWT and extract role
+    // 1. Validate JWT and extract role (local: requests run on many threads)
+    std::string userRole;
     std::string username;
     CHECK_JWT_OR_UNAUTHORIZED(request, userRole, username);
 

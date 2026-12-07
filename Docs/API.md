@@ -89,6 +89,32 @@ Note: On a nonsuccess status code, other parameters are *not* guarenteed to be p
  - (bgStatus) `StatusCode=` Enum indicating the status of this API call.
  - (string) `AuthKey=` If your username/password are valid, then the token will be returned.  
 
+The token is valid for 12 hours. Send it with every request as `AuthKey=` (or an `AuthKey` header). A wrong
+username or password gets HTTP 401. A token that is invalid or expired gets HTTP 403; log in again.
+
+### Users, roles and passwords (for whoever runs the API)
+
+Users are kept in `Source/Core/Config/users.local.json`, which is not in git. Manage them with
+`Tools/ManageUsers.py` (run it as the OS user that runs the API; changes apply at the next login, without a
+restart):
+
+```bash
+Tools/ManageUsers.py import-repo-users        # once: copy the users from the repository's users.json
+Tools/ManageUsers.py passwd Admonishing       # then give them new passwords (the old ones are in git history)
+Tools/ManageUsers.py add alice                # role "user"; asks for the password
+Tools/ManageUsers.py add bob --role admin
+Tools/ManageUsers.py list
+```
+
+Passwords are stored as salted PBKDF2-SHA256 hashes. Until `users.local.json` exists, the API reads the
+repository's `users.json` (and warns about it); once it exists, only `users.local.json` is used.
+
+Roles: `user` may use the NES and VSDA routes; NES lets users read anyone's simulations and data but change, run,
+save or delete only their own. `admin` may also change anyone's simulations and see `/Diagnostic/Status`.
+
+The token signing key is `Source/Core/Config/jwt_secret.local` (not in git), made on the API's first start.
+Deleting it and restarting the API signs everyone out.
+
 
 
 ## Shapes

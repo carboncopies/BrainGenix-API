@@ -154,6 +154,9 @@ public:
                 "Invalid credentials"
             );
         }
+        // Every login is logged, so admins can see who still uses which account.
+        OATPP_LOGI("Auth", "Login by user '%s' (role %s)", username.c_str(),
+                   users[username].value("role", "user").c_str());
         if (plaintext) {
             OATPP_LOGW("Auth", "User '%s' has a plain-text password in %s; use Tools/ManageUsers.py to store a hash",
                        username.c_str(), usersSource.c_str());

@@ -231,7 +231,7 @@ ENDPOINT("POST", "/NES", nes, REQUEST(std::shared_ptr<IncomingRequest>, request)
 
     std::string UpstreamResponseStr = "";
     std::string body = addRequestUsernameToRPCBody(request->readBodyToString(), username);
-    bool UpstreamStatus = NESQueryJSON(Server_->NESClient, Server_->IsNESClientHealthy_, "NES", body, &UpstreamResponseStr);
+    bool UpstreamStatus = NESQueryJSON(Server_->GetNESClient(), Server_->IsNESClientHealthy_, "NES", body, &UpstreamResponseStr);
     if (!UpstreamStatus) {
       printf("Upstream status fail\n");  
       return createResponse(Status::CODE_204, "Upstream status fail");
@@ -310,9 +310,11 @@ ENDPOINT("POST", "/NES", nes, REQUEST(std::shared_ptr<IncomingRequest>, request)
     Response["StatusCode"] = 0;
     Response["Version"] = VERSION;
     Response["NESAPIVersion"] = NES_API_VERSION;
-    Response["APIChecksum"] = Server_->NESAPIChecksum;
+    std::string NESAPIChecksum, NESAPIManifest;
+    Server_->GetNESAPIInfo(&NESAPIChecksum, &NESAPIManifest);
+    Response["APIChecksum"] = NESAPIChecksum;
     Response["APIManifest"] = nlohmann::json::parse(
-        Server_->NESAPIManifest.empty() ? "[]" : Server_->NESAPIManifest
+        NESAPIManifest.empty() ? "[]" : NESAPIManifest
     );
     auto response = createResponse(Status::CODE_200, Response.dump());
     response->putHeader("Content-Type", "application/json");

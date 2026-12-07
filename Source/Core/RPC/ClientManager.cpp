@@ -15,21 +15,21 @@ RPCClientManager::RPCClientManager(BG::Common::Logger::LoggingSystem* _Logger, C
     Logger_->Log("Starting NES Client", 1);
     ConnectNES();
     Logger_->Log("Starting NES Client Manager Thread", 1);
-    ConnectionManagerNES_ = std::thread(&RPCClientManager::ConnectionManagerNES, this);
 
-    // Populate Server Struct
-    Server_->NESClient = NESClient_;
+    // Populate Server Struct before the manager thread starts changing the client
+    Server_->SetNESClient(NESClient_);
     Server_->IsNESClientHealthy_ = &IsNESClientHealthy_;
+    ConnectionManagerNES_ = std::thread(&RPCClientManager::ConnectionManagerNES, this);
 
     // Start EVM Client
     Logger_->Log("Starting EVM Client", 1);
     ConnectEVM();
     Logger_->Log("Starting EVM Client Manager Thread", 1);
-    ConnectionManagerEVM_ = std::thread(&RPCClientManager::ConnectionManagerEVM, this);
 
-    // Populate Server Struct
-    Server_->EVMClient = EVMClient_;
+    // Populate Server Struct before the manager thread starts changing the client
+    Server_->SetEVMClient(EVMClient_);
     Server_->IsEVMClientHealthy_ = &IsEVMClientHealthy_;
+    ConnectionManagerEVM_ = std::thread(&RPCClientManager::ConnectionManagerEVM, this);
 }
 
 RPCClientManager::~RPCClientManager() {
@@ -85,7 +85,7 @@ bool RPCClientManager::ConnectEVM() {
 
     try {
         EVMClient_ = std::make_shared<::rpc::client>(EVMHost.c_str(), EVMPort);
-        Server_->EVMClient = EVMClient_;
+        Server_->SetEVMClient(EVMClient_);
     } catch (...) {
         Server_->EVMState = SERVICE_CONFIG_ERR;
         return false;
@@ -116,7 +116,7 @@ bool RPCClientManager::ConnectNES() {
 
     try {
         NESClient_ = std::make_shared<::rpc::client>(NESHost.c_str(), NESPort);
-        Server_->NESClient = NESClient_;
+        Server_->SetNESClient(NESClient_);
     } catch (...) {
         Server_->NESState = SERVICE_CONFIG_ERR;
         return false;
@@ -160,9 +160,26 @@ bool RPCClientManager::RunVersionCheckNES() {
     bool status = NESQueryJSON("GetAPIVersion", &NESVersion, true);
 
     if (!status) {
+        // A health check that times out while the socket is still connected
+        // means NES is busy (e.g. all its RPC threads occupied on a loaded
+        // machine), not gone. Reconnecting then helps nothing and drops the
+        // requests in flight, so keep a verified connection through a few
+        // slow checks. A closed socket (NES stopped or crashed) still fails at once.
+        bool StillConnected = NESClient_ && NESClient_->get_connection_state() == rpc::client::connection_state::connected;
+        if (Server_->NESState == SERVICE_HEALTHY && StillConnected && SlowNESHealthChecks_ + 1 < MaxSlowNESHealthChecks_) {
+            SlowNESHealthChecks_++;
+            Logger_->Log("NES slow to answer health check (" + std::to_string(SlowNESHealthChecks_) + " in a row, marked FAILED at "
+                         + std::to_string(MaxSlowNESHealthChecks_) + "), keeping connection", 2);
+            return true;
+        }
+        SlowNESHealthChecks_ = 0;
         Server_->NESState = SERVICE_FAILED;
         IsNESClientHealthy_.store(false);
         return false;
+    }
+    if (SlowNESHealthChecks_ > 0) {
+        Logger_->Log("NES answering health checks again", 1);
+        SlowNESHealthChecks_ = 0;
     }
 
     if (NESVersion != NES_API_VERSION) {
@@ -180,11 +197,12 @@ bool RPCClientManager::RunVersionCheckNES() {
     auto Now = std::chrono::steady_clock::now();
     if (!WasHealthy || Now - LastNESChecksumFetch_ >= NESChecksumRefreshInterval_) {
         std::string checksum, manifest;
-        NESQueryJSON("GetAPIChecksum", &checksum, true);
-        NESQueryJSON("GetAPIManifest", &manifest, true);
-        Server_->NESAPIChecksum = checksum;
-        Server_->NESAPIManifest = manifest;
-        LastNESChecksumFetch_ = Now;
+        // Keep the previous values if either fetch fails, rather than publishing
+        // an empty manifest (clients then see every route as missing); retry next round.
+        if (NESQueryJSON("GetAPIChecksum", &checksum, true) && NESQueryJSON("GetAPIManifest", &manifest, true)) {
+            Server_->SetNESAPIInfo(checksum, manifest);
+            LastNESChecksumFetch_ = Now;
+        }
         // Logger_->Log("NES API Checksum: " + checksum, 1);
     }
 

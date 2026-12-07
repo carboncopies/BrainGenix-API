@@ -66,7 +66,7 @@ void RPCManager::AddRoute(std::string _RouteHandle, std::function<std::string(st
 std::string RPCManager::NESRequest(std::string _JSONRequest, int _SimulationIDOverride) { // Generic JSON-based API requests.
 
     std::string UpstreamResponseStr = "";
-    bool Status = NESQueryJSON(Server_->NESClient, Server_->IsNESClientHealthy_, "NES", _JSONRequest, &UpstreamResponseStr); 
+    bool Status = NESQueryJSON(Server_->GetNESClient(), Server_->IsNESClientHealthy_, "NES", _JSONRequest, &UpstreamResponseStr); 
 
     return UpstreamResponseStr;
 
@@ -76,7 +76,7 @@ std::string RPCManager::NESRequest(std::string _JSONRequest, int _SimulationIDOv
 std::string RPCManager::EVMRequest(std::string _JSONRequest, int _SimulationIDOverride) { // Generic JSON-based API requests.
 
     std::string UpstreamResponseStr = "";
-    bool Status = EVMQueryJSON(Server_->EVMClient, Server_->IsEVMClientHealthy_, "EVM", _JSONRequest, &UpstreamResponseStr); 
+    bool Status = EVMQueryJSON(Server_->GetEVMClient(), Server_->IsEVMClientHealthy_, "EVM", _JSONRequest, &UpstreamResponseStr); 
 
     return UpstreamResponseStr;
 

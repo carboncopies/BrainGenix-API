@@ -13,6 +13,8 @@
 // Standard Libraries (BG convention: use <> instead of "")
 #include <string>
 #include <atomic>
+#include <memory>
+#include <mutex>
 
 // Third-Party Libraries (BG convention: use <> instead of "")
 #include <rpc/client.h>
@@ -38,16 +40,40 @@ struct Server {
     std::atomic<bgServiceStatus> NESState = SERVICE_CONFIG_ERR; /**< Enum indicating the NES system status. */
     std::atomic<bgServiceStatus> EVMState = SERVICE_CONFIG_ERR; /**< Enum indicating the EVM system status. */
 
-    std::string NESAPIChecksum; /**< Checksum of all NES sub-routes, fetched during handshake. */
-    std::string NESAPIManifest; /**< JSON list of all NES sub-routes, fetched during handshake. */
+    // The connection manager thread replaces the clients when it reconnects, while
+    // request threads use them. A shared_ptr may not be read and written at the
+    // same time without synchronization (a torn copy can free the client twice),
+    // so use only GetNESClient()/SetNESClient() and GetEVMClient()/SetEVMClient().
+    std::shared_ptr<::rpc::client> NESClient; /**< Shared pointer to the RPC client service for NES. Access through GetNESClient()/SetNESClient(). */
+    std::shared_ptr<::rpc::client> EVMClient; /**< Shared pointer to the RPC client service for EVM. Access through GetEVMClient()/SetEVMClient(). */
 
-    std::shared_ptr<::rpc::client> NESClient; /**< Shared pointer to the RPC client service for NES. */
-    std::shared_ptr<::rpc::client> EVMClient; /**< Shared pointer to the RPC client service for EVM. */
+    std::shared_ptr<::rpc::client> GetNESClient() const { return std::atomic_load(&NESClient); }
+    void SetNESClient(std::shared_ptr<::rpc::client> _Client) { std::atomic_store(&NESClient, std::move(_Client)); }
+    std::shared_ptr<::rpc::client> GetEVMClient() const { return std::atomic_load(&EVMClient); }
+    void SetEVMClient(std::shared_ptr<::rpc::client> _Client) { std::atomic_store(&EVMClient, std::move(_Client)); }
+
+    /** Stores the NES route checksum and manifest fetched during the handshake. */
+    void SetNESAPIInfo(const std::string& _Checksum, const std::string& _Manifest) {
+        std::lock_guard<std::mutex> Lock(NESAPIInfoMutex_);
+        NESAPIChecksum_ = _Checksum;
+        NESAPIManifest_ = _Manifest;
+    }
+    /** Copies the NES route checksum and manifest (empty until the first successful handshake). */
+    void GetNESAPIInfo(std::string* _Checksum, std::string* _Manifest) const {
+        std::lock_guard<std::mutex> Lock(NESAPIInfoMutex_);
+        *_Checksum = NESAPIChecksum_;
+        *_Manifest = NESAPIManifest_;
+    }
 
     std::atomic_bool* IsNESClientHealthy_; /**< Indicates if the NES client is ready to handle queries. */
     std::atomic_bool* IsEVMClientHealthy_; /**< Indicates if the EVM client is ready to handle queries. */
 
     VSDAConnectionManager* Manager_;
+
+private:
+    mutable std::mutex NESAPIInfoMutex_; /**< Guards the two strings below. */
+    std::string NESAPIChecksum_; /**< Checksum of all NES sub-routes, fetched during handshake. */
+    std::string NESAPIManifest_; /**< JSON list of all NES sub-routes, fetched during handshake. */
 
 };
 

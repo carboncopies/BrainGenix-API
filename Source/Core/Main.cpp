@@ -39,6 +39,9 @@ int main(int NumArguments, char** ArgumentValues) {
     
 
     oatpp::base::Environment::init();
+
+    // Read (or make, on first start) the token signing key now rather than at the first login.
+    AuthStore::SigningKey();
     
     // init oatpp's components
     AppComponent components(&SystemConfiguration);

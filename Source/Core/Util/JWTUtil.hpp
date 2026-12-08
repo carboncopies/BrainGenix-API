@@ -3,10 +3,10 @@
 #include <string>
 #include <jwt-cpp/jwt.h>
 #include <jwt-cpp/traits/kazuho-picojson/traits.h> // Using kazuho-picojson consistently
+#include <Util/AuthStore.hpp>
 
 class JWTUtil {
 private:
-    inline static const std::string SECRET_KEY = "MyVerySecureToken";
     inline static const std::string ISSUER = "BrainGenix";
 
 public:
@@ -17,13 +17,13 @@ public:
             .set_payload_claim("role", jwt::claim(role))
             .set_issued_at(std::chrono::system_clock::now())
             .set_expires_at(std::chrono::system_clock::now() + std::chrono::hours(12))
-            .sign(jwt::algorithm::hs256{SECRET_KEY});
+            .sign(jwt::algorithm::hs256{AuthStore::SigningKey()});
     }
 
     static jwt::decoded_jwt<jwt::traits::kazuho_picojson> verifyToken(const std::string& token) {
         auto decoded = jwt::decode(token);
         auto verifier = jwt::verify()
-            .allow_algorithm(jwt::algorithm::hs256{SECRET_KEY})
+            .allow_algorithm(jwt::algorithm::hs256{AuthStore::SigningKey()})
             .with_issuer(ISSUER);
         verifier.verify(decoded);
         return decoded;

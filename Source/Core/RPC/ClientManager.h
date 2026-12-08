@@ -60,6 +60,9 @@ private:
     static constexpr std::chrono::seconds NESChecksumRefreshInterval_{60}; /**< How often to re-fetch the NES API checksum/manifest while connected */
     std::chrono::steady_clock::time_point LastNESChecksumFetch_; /**< When the NES API checksum/manifest was last fetched */
 
+    static constexpr int MaxSlowNESHealthChecks_ = 3; /**< Timed-out health checks in a row on a connected NES at which it is marked FAILED and reconnected (each check waits up to Network.NES.Timeout_ms, then 1 s) */
+    int SlowNESHealthChecks_ = 0; /**< Health checks in a row that timed out on a connected NES (connection manager thread only) */
+
     /**
      * @brief Attempts to connect to the NES client.
      * 

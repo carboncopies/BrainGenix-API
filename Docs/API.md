@@ -89,6 +89,57 @@ Note: On a nonsuccess status code, other parameters are *not* guarenteed to be p
  - (bgStatus) `StatusCode=` Enum indicating the status of this API call.
  - (string) `AuthKey=` If your username/password are valid, then the token will be returned.  
 
+The token is valid for 12 hours. Send it with every request as `AuthKey=` (or an `AuthKey` header). A wrong
+username or password gets HTTP 401. A token that is invalid or expired gets HTTP 403; log in again.
+
+### Users, roles and passwords (for whoever runs the API)
+
+The API keeps its users and its token signing key in one of two places:
+
+- **Shared folder** `/etc/BrainGenix/API/` (or the folder named by `$BRAINGENIX_API_AUTH_DIR`), for a machine where
+  several people start the API from their own checkouts. Every API started there uses the same users and the same
+  key, so a token stays valid when someone else restarts the API. The folder and its files (`users.json`,
+  `jwt_secret`) belong to root and can be read by one OS group (default `users`); only members of that group can
+  start the API. If the folder exists, the API uses nothing else.
+- **This checkout**, when there is no shared folder (e.g. on a laptop): `Source/Core/Config/users.local.json` and
+  `Source/Core/Config/jwt_secret.local`, neither in git. Until `users.local.json` exists, the API reads the
+  repository's `users.json` (and warns about it).
+
+At start the API logs which one it uses (`[Auth] Users and signing key: ...`).
+
+Manage users with `Tools/ManageUsers.py`; it uses the same place the API does. Changes apply at the next login,
+without a restart.
+
+Setting up the shared folder (once per machine, by an admin):
+
+```bash
+sudo Tools/ManageUsers.py init-shared              # makes the folder, group "users", and a new signing key
+sudo Tools/ManageUsers.py import-repo-users        # copy the users from the repository's users.json
+sudo Tools/ManageUsers.py passwd Admonishing       # then give them new passwords (the old ones are in git history)
+sudo Tools/ManageUsers.py role Admonishing user
+```
+
+Then, after restarting the running API, everyday use:
+
+```bash
+sudo Tools/ManageUsers.py set-my-password          # anyone: sets the password of the user named like their OS
+                                                   # account, making it (role "user") if it doesn't exist yet
+Tools/ManageUsers.py list                          # anyone in the group: who exists, with which role
+sudo Tools/ManageUsers.py add alice                # admin: role "user"; asks for the password
+sudo Tools/ManageUsers.py add bob --role admin     # admin: an admin user
+sudo Tools/ManageUsers.py role alice admin         # admin: make an existing user an admin (or back: user)
+sudo Tools/ManageUsers.py remove alice
+```
+
+On a machine without the shared folder, run the same commands without `sudo`, as the OS user that runs the API.
+
+Passwords are stored as salted PBKDF2-SHA256 hashes.
+
+Roles: `user` may use the NES and VSDA routes; NES lets users read anyone's simulations and data but change, run,
+save or delete only their own. `admin` may also change anyone's simulations and see `/Diagnostic/Status`.
+
+Replacing the signing key and restarting the API signs everyone out.
+
 
 
 ## Shapes

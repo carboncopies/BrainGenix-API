@@ -25,6 +25,7 @@ int main(int NumArguments, char** ArgumentValues) {
     Config& SystemConfiguration = ConfigManager.GetConfig();
 
     Server ServerData{};
+    ServerData.Config_ = &SystemConfiguration;
 
     RPCClientManager RPCClientManager(&Logger, &SystemConfiguration, &ServerData); 
 

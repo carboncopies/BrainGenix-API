@@ -15,6 +15,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <chrono>
 
 // Third-Party Libraries (BG convention: use <> instead of "")
 #include <rpc/client.h>
@@ -25,6 +26,7 @@
 
 
 class VSDAConnectionManager;
+struct Config;
 
 
 /**
@@ -69,6 +71,9 @@ struct Server {
     std::atomic_bool* IsEVMClientHealthy_; /**< Indicates if the EVM client is ready to handle queries. */
 
     VSDAConnectionManager* Manager_;
+
+    std::chrono::system_clock::time_point StartedAt = std::chrono::system_clock::now(); /**< When this API process started. */
+    const Config* Config_ = nullptr; /**< Startup configuration (listen port, upstream hosts), set in main(). */
 
 private:
     mutable std::mutex NESAPIInfoMutex_; /**< Guards the two strings below. */

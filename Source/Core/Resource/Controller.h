@@ -16,6 +16,9 @@
 
 #include <Cluster/VSDA/VSDAConnectionManager.h>
 
+#include <pwd.h>
+#include <unistd.h>
+
 
 #include OATPP_CODEGEN_BEGIN(ApiController)
 
@@ -359,6 +362,7 @@ ENDPOINT("POST", "/NES", nes, REQUEST(std::shared_ptr<IncomingRequest>, request)
     Response["StatusCode"] = 0;
     Response["SystemState"] = OverallState;
     Response["ServiceStateNES"] = (int)Server_->NESState;
+    Response["ServiceStateEVM"] = (int)Server_->EVMState;
     Response["ServiceStateAPI"] = SystemState;
     Response["ServiceStateAPIDB"] = 3; // not yet configured
     Response["ServiceStateERS"] = 3; // not yet configured
@@ -370,6 +374,64 @@ ENDPOINT("POST", "/NES", nes, REQUEST(std::shared_ptr<IncomingRequest>, request)
     auto response = createResponse(Status::CODE_200, Body);
     response->putHeader("Content-Type", "application/json");
     response->putHeader("Access-Control-Allow-Origin", "*");
+    return response;
+  }
+
+  // Who runs this API process, where, since when, and which NES/EVM it talks to.
+  // Used by the BrainGenix Manager UI to tell several running API servers apart.
+  // Open to every role that may use NES: it shows no user data.
+  ENDPOINT("GET", "/Diagnostic/ServerInfo", serverinfo,
+         REQUEST(std::shared_ptr<IncomingRequest>, request)) {
+
+    std::string role;
+    std::string username;
+    CHECK_JWT_OR_UNAUTHORIZED(request, role, username);
+    if (!RoleMayUseNES(role)) {
+        return createResponse(Status::CODE_403, "User role may not see server information");
+    }
+
+    char HostBuffer[256] = {0};
+    std::string Hostname = gethostname(HostBuffer, sizeof(HostBuffer) - 1) == 0 ? HostBuffer : "unknown";
+    struct passwd* PasswdEntry = getpwuid(geteuid());
+    std::string ProcessOwner = (PasswdEntry && PasswdEntry->pw_name) ? PasswdEntry->pw_name : std::to_string(geteuid());
+    auto Now = std::chrono::system_clock::now();
+
+    std::string SystemState = Server_->APIState == SERVICE_HEALTHY ? "Healthy"
+                            : Server_->APIState == SERVICE_FAILED ? "Failed" : "Degraded";
+
+    nlohmann::json Response;
+    Response["StatusCode"] = 0;
+    Response["Service"] = "API";
+    Response["Version"] = VERSION;
+    Response["NESAPIVersion"] = NES_API_VERSION;
+    Response["Hostname"] = Hostname;
+    Response["PID"] = (int64_t)getpid();
+    Response["ProcessOwner"] = ProcessOwner;
+    Response["StartedAt"] = std::chrono::duration_cast<std::chrono::seconds>(Server_->StartedAt.time_since_epoch()).count();
+    Response["Uptime_s"] = std::chrono::duration_cast<std::chrono::seconds>(Now - Server_->StartedAt).count();
+    Response["TotalQueries"] = (int)Server_->TotalQueries;
+    Response["SystemState"] = SystemState;
+    Response["Caller"] = {{"Username", username}, {"Role", role}};
+
+    nlohmann::json Upstreams;
+    Upstreams["NES"]["State"] = (int)Server_->NESState;
+    Upstreams["EVM"]["State"] = (int)Server_->EVMState;
+    if (Server_->Config_ != nullptr) {
+        const Config* Cfg = Server_->Config_;
+        Response["BindHost"] = Cfg->Host;
+        Response["Port"] = Cfg->PortNumber;
+        Upstreams["NES"]["Host"] = Cfg->NESHost;
+        Upstreams["NES"]["Port"] = Cfg->NESPortNumber;
+        Upstreams["NES"]["Timeout_ms"] = Cfg->NESTimeout_ms;
+        Upstreams["EVM"]["Host"] = Cfg->EVMHost;
+        Upstreams["EVM"]["Port"] = Cfg->EVMPortNumber;
+        Upstreams["EVM"]["Timeout_ms"] = Cfg->EVMTimeout_ms;
+    }
+    Upstreams["VSDA"]["HasLeader"] = VSDAManager_ != nullptr && VSDAManager_->HasVSDALeader();
+    Response["Upstreams"] = Upstreams;
+
+    auto response = createResponse(Status::CODE_200, Response.dump());
+    response->putHeader("Content-Type", "application/json");
     return response;
   }
 

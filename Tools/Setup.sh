@@ -112,4 +112,7 @@ run_cmd git submodule update --init --recursive
 echo "Bootstrapping vcpkg"
 run_cmd "$REPO_ROOT/ThirdParty/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
 
+# Tell admins what this machine still needs, e.g. the shared login store on a shared VM.
+python3 "$SCRIPT_DIR/ManageUsers.py" check --setup || true
+
 echo "Done, you can now run Build.sh"

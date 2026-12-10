@@ -1,5 +1,6 @@
 #!/bin/bash
 set -e
+ToolsDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Get Into Root Repo Dir
 echo "[BG BUILD HELPER] - Entering Root Repo Directory"
@@ -133,5 +134,8 @@ fi
 echo "[BG BUILD HELPER] - Building, Please Wait. This may take some time"
 cmake --build . -j $JOBS
 
-# Return status code of build (0=success, else=fail)
-exit $?
+# Tell admins what an API update still needs on this machine (prints nothing when all is well).
+if command -v python3 >/dev/null 2>&1; then python3 "$ToolsDir/ManageUsers.py" check || true; fi
+
+# Reached only when the build succeeded (set -e)
+exit 0

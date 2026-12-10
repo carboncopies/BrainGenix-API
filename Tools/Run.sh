@@ -1,4 +1,5 @@
 #!/bin/bash
+ToolsDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Navigate to the project root (one level up from Tools)
 echo "Navigating to the project root"
@@ -15,6 +16,9 @@ cd .. || { echo "Failed to navigate to the project root"; exit 1; }
 # Enter Artifact/Binary Dir
 echo "Changing directory to Binaries"
 cd Binaries || { echo "Failed to change directory to Binaries"; exit 1; }
+
+# Tell admins what an API update still needs on this machine (prints nothing when all is well).
+if command -v python3 >/dev/null 2>&1; then python3 "$ToolsDir/ManageUsers.py" check || true; fi
 
 # Depending On Platform, Run
 echo "Running BrainGenix-API with arguments: $1 $2 $3 $4"

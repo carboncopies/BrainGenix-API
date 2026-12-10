@@ -75,7 +75,7 @@ SUDOERS_RULE = "/etc/sudoers.d/braingenix-set-password"
 # Raise INSTALL_VERSION when a change to this file means the copy installed by
 # install-command must be replaced (e.g. the users file format, or what
 # set-my-password does). Then 'check' tells admins to run install-command again.
-INSTALL_VERSION = 1
+INSTALL_VERSION = 2   # 2: braingenix-set-password --password-stdin (for tools like BrainGenix-Manager)
 ITERATIONS = 600000  # PBKDF2-HMAC-SHA256, as recommended by OWASP (2023)
 ROLES = ("user", "admin")
 # NES uses the username as a folder name: keep it to these characters.
@@ -232,20 +232,27 @@ def install_command(remove=False):
 # Sets the password of your own BrainGenix user (named like your OS account)
 # in %(shared)s:  sudo braingenix-set-password
 # Installed by BrainGenix-API Tools/ManageUsers.py install-command.
+# With --password-stdin it reads the new password, once, from standard input.
 if [ "$(id -u)" != 0 ] || [ -z "$SUDO_USER" ] || [ "$SUDO_USER" = root ]; then
     echo "Run it as yourself with sudo: sudo braingenix-set-password" >&2
     exit 1
 fi
-exec /usr/bin/env -i SUDO_USER="$SUDO_USER" PATH=/usr/bin:/bin %(python)s -I %(copy)s set-my-password
+case "$*" in
+    "") Options="" ;;
+    --password-stdin) Options="--password-stdin" ;;
+    *) echo "Usage: sudo braingenix-set-password [--password-stdin]" >&2; exit 2 ;;
+esac
+exec /usr/bin/env -i SUDO_USER="$SUDO_USER" PATH=/usr/bin:/bin %(python)s -I %(copy)s $Options set-my-password
 """ % {"shared": DEFAULT_SHARED_DIR, "python": python, "copy": INSTALLED_COPY}
     install_root_file(SET_PASSWORD_COMMAND, command.encode(), 0o755)
     print("Made the command %s" % SET_PASSWORD_COMMAND)
 
     rule = """# Installed by BrainGenix-API Tools/ManageUsers.py install-command.
 # Every account may set the password of its own BrainGenix user, and run
-# nothing else this way. The empty "" allows no arguments.
+# nothing else this way: with no arguments ("") or with --password-stdin only.
 ALL ALL=(root) NOPASSWD: %s ""
-""" % SET_PASSWORD_COMMAND
+ALL ALL=(root) NOPASSWD: %s --password-stdin
+""" % (SET_PASSWORD_COMMAND, SET_PASSWORD_COMMAND)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(SUDOERS_RULE), prefix=".tmp.")
     try:
         with os.fdopen(fd, "w") as f:

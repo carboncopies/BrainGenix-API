@@ -141,7 +141,8 @@ On a machine without the shared folder, run the same commands without `sudo`, as
 without general `sudo` rights. `sudo Tools/ManageUsers.py install-command` (run by `init-shared`) installs it: a
 root-owned copy of `ManageUsers.py` in `/usr/local/lib/braingenix/`, the command in `/usr/local/bin/`, and a sudo
 rule in `/etc/sudoers.d/braingenix-set-password`, checked with `visudo`, that lets every account run that command
-(with no arguments, and nothing else) as root without a password, since accounts that log in with an SSH key may have
+(with no arguments or only `--password-stdin`, which tools like BrainGenix-Manager use, and nothing else) as root
+without a password, since accounts that log in with an SSH key may have
 none. The username still comes from sudo, so each person can set only their own password. Run `install-command`
 again when told to (below); `install-command --remove` takes it all away.
 

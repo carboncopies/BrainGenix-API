@@ -113,17 +113,21 @@ without a restart.
 Setting up the shared folder (once per machine, by an admin):
 
 ```bash
-sudo Tools/ManageUsers.py init-shared              # makes the folder, group "users", and a new signing key
+sudo Tools/ManageUsers.py init-shared              # makes the folder, group "users", a new signing key, and the
+                                                   # command braingenix-set-password (see below)
 sudo Tools/ManageUsers.py import-repo-users        # copy the users from the repository's users.json
 sudo Tools/ManageUsers.py passwd Admonishing       # then give them new passwords (the old ones are in git history)
 sudo Tools/ManageUsers.py role Admonishing user
 ```
 
+`init-shared` keeps the users and signing key a machine already has, so running it again is safe.
+
 Then, after restarting the running API, everyday use:
 
 ```bash
-sudo Tools/ManageUsers.py set-my-password          # anyone: sets the password of the user named like their OS
-                                                   # account, making it (role "user") if it doesn't exist yet
+sudo braingenix-set-password                       # anyone, from any folder: sets the password of the user named
+                                                   # like their OS account, making it (role "user") if needed
+sudo Tools/ManageUsers.py set-my-password          # the same, from a BrainGenix-API checkout
 Tools/ManageUsers.py list                          # anyone in the group: who exists, with which role
 sudo Tools/ManageUsers.py add alice                # admin: role "user"; asks for the password
 sudo Tools/ManageUsers.py add bob --role admin     # admin: an admin user
@@ -132,6 +136,14 @@ sudo Tools/ManageUsers.py remove alice
 ```
 
 On a machine without the shared folder, run the same commands without `sudo`, as the OS user that runs the API.
+
+`braingenix-set-password` lets people set their password without a BrainGenix-API checkout of their own, and
+without general `sudo` rights. `sudo Tools/ManageUsers.py install-command` (run by `init-shared`) installs it: a
+root-owned copy of `ManageUsers.py` in `/usr/local/lib/braingenix/`, the command in `/usr/local/bin/`, and a sudo
+rule in `/etc/sudoers.d/braingenix-set-password`, checked with `visudo`, that lets every account run that command
+(with no arguments, and nothing else) as root without a password, since accounts that log in with an SSH key may have
+none. The username still comes from sudo, so each person can set only their own password. Run `install-command`
+again after updating `ManageUsers.py`, so the installed copy matches; `install-command --remove` takes it all away.
 
 Passwords are stored as salted PBKDF2-SHA256 hashes.
 

@@ -143,7 +143,13 @@ root-owned copy of `ManageUsers.py` in `/usr/local/lib/braingenix/`, the command
 rule in `/etc/sudoers.d/braingenix-set-password`, checked with `visudo`, that lets every account run that command
 (with no arguments, and nothing else) as root without a password, since accounts that log in with an SSH key may have
 none. The username still comes from sudo, so each person can set only their own password. Run `install-command`
-again after updating `ManageUsers.py`, so the installed copy matches; `install-command --remove` takes it all away.
+again when told to (below); `install-command --remove` takes it all away.
+
+What an admin still has to do on a machine is printed by `Tools/ManageUsers.py check` (anyone may run it; it prints
+nothing when all is well). `Build.sh`, `Run.sh` and `DevRun.sh` run it, so an admin sees after an update or at API
+start if the command is missing or its installed copy is older than the checkout. `Setup.sh` also mentions a missing
+shared folder, which a machine used by several people needs. Developers: raise `INSTALL_VERSION` in `ManageUsers.py`
+when a change means the installed copy must be replaced (e.g. the users file format, or what `set-my-password` does).
 
 Passwords are stored as salted PBKDF2-SHA256 hashes.
 

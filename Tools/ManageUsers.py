@@ -32,6 +32,9 @@ file at each login, so changes take effect without restarting the API.
         also runs install-command)
   ManageUsers.py install-command [--remove]           (as root: lets everyone
         on this machine run 'sudo braingenix-set-password', see below)
+  ManageUsers.py check [--setup]                      (anyone: prints what an
+        admin still has to do on this machine; nothing when all is well.
+        Build.sh, Run.sh, DevRun.sh and Setup.sh run it)
   sudo ManageUsers.py set-my-password                 (for everyone: sets the
         password of the BrainGenix user named like your OS account, making
         it with role "user" if it doesn't exist yet)
@@ -69,6 +72,10 @@ DEFAULT_SHARED_DIR = "/etc/BrainGenix/API"
 INSTALLED_COPY = "/usr/local/lib/braingenix/ManageUsers.py"
 SET_PASSWORD_COMMAND = "/usr/local/bin/braingenix-set-password"
 SUDOERS_RULE = "/etc/sudoers.d/braingenix-set-password"
+# Raise INSTALL_VERSION when a change to this file means the copy installed by
+# install-command must be replaced (e.g. the users file format, or what
+# set-my-password does). Then 'check' tells admins to run install-command again.
+INSTALL_VERSION = 1
 ITERATIONS = 600000  # PBKDF2-HMAC-SHA256, as recommended by OWASP (2023)
 ROLES = ("user", "admin")
 # NES uses the username as a folder name: keep it to these characters.
@@ -255,6 +262,47 @@ ALL ALL=(root) NOPASSWD: %s ""
     print("Everyone on this machine can now run: sudo braingenix-set-password")
 
 
+def installed_version():
+    """INSTALL_VERSION of the installed copy: None if not installed, 0 if it has none."""
+    if not (os.path.exists(SET_PASSWORD_COMMAND) and os.path.exists(INSTALLED_COPY)):
+        return None
+    try:
+        with open(INSTALLED_COPY) as f:
+            found = re.search(r"^INSTALL_VERSION = (\d+)", f.read(), re.M)
+    except OSError:
+        return None
+    return int(found.group(1)) if found else 0
+
+
+def admin_reminders(setup=False):
+    """What an admin still has to do on this machine, as lines to print; [] when nothing."""
+    tool = "Tools/ManageUsers.py"
+    if not os.path.isdir(DEFAULT_SHARED_DIR):
+        if not setup:
+            return []
+        return ["No shared login store %s on this machine. That is fine on a personal machine." % DEFAULT_SHARED_DIR,
+                "On a machine that several people use, an admin runs, once:  sudo %s init-shared" % tool,
+                "(until then the API uses the users in this checkout, or the repository's users.json)."]
+    version = installed_version()
+    if version is None:
+        return ["The command braingenix-set-password is not installed here, so people can't set their",
+                "BrainGenix password with 'sudo braingenix-set-password'. An admin runs:  sudo %s install-command" % tool]
+    if version < INSTALL_VERSION:
+        return ["braingenix-set-password runs an older copy of ManageUsers.py (version %d; this checkout has %d)."
+                % (version, INSTALL_VERSION),
+                "An admin runs:  sudo %s install-command" % tool]
+    return []
+
+
+def print_admin_reminders(setup=False):
+    lines = admin_reminders(setup)
+    if lines:
+        print("[BrainGenix-API] Admin to do on this machine:", file=sys.stderr)
+        for line in lines:
+            print("  " + line, file=sys.stderr)
+    return lines
+
+
 def ask_password(args, username):
     if args.password_stdin:
         password = sys.stdin.readline().rstrip("\n")
@@ -297,6 +345,8 @@ def main():
     p.add_argument("username")
     sub.add_parser("import-repo-users")
     sub.add_parser("set-my-password")
+    p = sub.add_parser("check")
+    p.add_argument("--setup", action="store_true", help="also mention a missing shared folder (for Setup.sh)")
     p = sub.add_parser("install-command")
     p.add_argument("--remove", action="store_true", help="remove the command, its copy of this tool and the sudo rule")
     p = sub.add_parser("init-shared")
@@ -311,8 +361,12 @@ def main():
     if args.cmd == "install-command":
         install_command(args.remove)
         return
+    if args.cmd == "check":
+        sys.exit(1 if print_admin_reminders(args.setup) else 0)
 
     installed = os.path.abspath(__file__) == INSTALLED_COPY
+    if not installed and args.cmd != "set-my-password":
+        print_admin_reminders()
     if installed and not os.path.isdir(DEFAULT_SHARED_DIR):
         sys.exit("No shared folder %s on this machine: ask an admin." % DEFAULT_SHARED_DIR)
     store = Store(DEFAULT_SHARED_DIR if installed else args.dir)

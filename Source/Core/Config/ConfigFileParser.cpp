@@ -25,6 +25,7 @@ ConfigFileParser::ConfigFileParser(Config &_Config) {
         ("Network.EVM.Host", boost::program_options::value<std::string>(&_Config.EVMHost)->default_value("localhost"), "EVM Host")
         ("Network.EVM.Timeout_ms", boost::program_options::value<int>(&_Config.EVMTimeout_ms)->default_value(5000), "EVM Timeout")
         ("Network.Neuroglancer.Port", boost::program_options::value<int>(&_Config.NeuroglancerPort)->default_value(7998), "Port to use for neuroglancer")
+        ("Network.Neuroglancer.Path", boost::program_options::value<std::string>(&_Config.NeuroglancerPath)->default_value("/opt/BrainGenix/neuroglancer"), "Folder of the Neuroglancer web page served at /Neuroglancer/")
         ("Network.Service.URL", boost::program_options::value<std::string>(&_Config.PublicHostDomain)->default_value("api.example.com"), "Publicly Facing URL to point users towards (for dataset visualization, etc)")
         ;
     

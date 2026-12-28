@@ -26,6 +26,7 @@
 
 
 #include <Util/AuthStore.hpp>
+#include <Util/NeuroglancerSite.hpp>
 
 // Roles that may use the NES and VSDA routes. "admin" may also change other
 // users' simulations (NES checks that) and see /Diagnostic/Status.
@@ -105,7 +106,62 @@ public:
     response->putHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, AuthKey");
     return response;
   }
+
+  // Serves this server's own copy of Neuroglancer (Docs/Neuroglancer.md). Like
+  // the datasets it shows, it needs no sign-in.
+  std::shared_ptr<OutgoingResponse> serveNeuroglancer(const std::shared_ptr<IncomingRequest>& request) {
+    std::string Path = request->getStartingLine().path.std_str();
+    Path = Path.substr(0, Path.find('?'));
+
+    // The page's links are relative, so its address must end in "/". Browsers
+    // keep the part after "#", which says what to show.
+    const std::string Prefix = "/Neuroglancer/";
+    if (Path == "/Neuroglancer") {
+      auto response = createResponse(Status::CODE_302, "");
+      response->putHeader("Location", "Neuroglancer/");
+      return response;
+    }
+    if (Path.compare(0, Prefix.size(), Prefix) != 0) {
+      return createResponse(Status::CODE_404, "Not found");
+    }
+    std::string Name = Path.substr(Prefix.size());
+    if (Name.empty()) {
+      Name = "index.html";
+    }
+
+    const std::string Folder = Server_->Config_ != nullptr ? Server_->Config_->NeuroglancerPath : "";
+    if (!NeuroglancerSite::Installed(Folder)) {
+      if (Name != "index.html") {
+        return createResponse(Status::CODE_404, "Not found");
+      }
+      auto response = createResponse(Status::CODE_503, NeuroglancerSite::NotInstalledPage());
+      response->putHeader("Content-Type", "text/html; charset=utf-8");
+      response->putHeader("Cache-Control", "no-store");
+      return response;
+    }
+
+    std::string Content;
+    if (!NeuroglancerSite::ReadFile(Folder, Name, &Content)) {
+      return createResponse(Status::CODE_404, "Not found");
+    }
+    auto response = createResponse(Status::CODE_200, Content);
+    response->putHeader("Content-Type", NeuroglancerSite::ContentType(Name));
+    response->putHeader("X-Content-Type-Options", "nosniff");
+    // Always ask for the pages again, so that a new version is seen at once. The
+    // scripts they load have a hash of their content in their names.
+    const bool IsPage = Name.size() > 5 && Name.compare(Name.size() - 5, 5, ".html") == 0;
+    response->putHeader("Cache-Control", IsPage ? "no-cache" : "public, max-age=86400");
+    return response;
+  }
 public:
+  ENDPOINT("GET", "/Neuroglancer", neuroglancerRoot, REQUEST(std::shared_ptr<IncomingRequest>, request)) {
+    return serveNeuroglancer(request);
+  }
+
+  ENDPOINT("GET", "/Neuroglancer/*", neuroglancer, REQUEST(std::shared_ptr<IncomingRequest>, request)) {
+    return serveNeuroglancer(request);
+  }
+
   ENDPOINT("GET", "/", root) {
     auto dto = MessageDto::createShared();
     dto->statusCode = 200;

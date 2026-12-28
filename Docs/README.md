@@ -7,6 +7,7 @@ This directory contains the design specs documenting the different APIs. There a
 
 - [Front-Facing REST API Spec](API.md)
 - [NES Internal RPC API Spec](NESAPI.md)
+- [Neuroglancer on the API server](Neuroglancer.md)
 */
 
 # About

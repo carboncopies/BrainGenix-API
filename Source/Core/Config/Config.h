@@ -94,6 +94,11 @@ struct Config {
      */
     int NeuroglancerPort = 7998; /**Set the port number to be used by the internal neuroglancer port*/
 
+    /**
+     * @brief Folder of the Neuroglancer web page served at /Neuroglancer/ (Docs/Neuroglancer.md).
+     */
+    std::string NeuroglancerPath = "/opt/BrainGenix/neuroglancer";
+
     std::string PublicHostDomain = "api.braingenix.org"; /**Set the name users will use to connect to your public facing instance (if public)*/
 
 };

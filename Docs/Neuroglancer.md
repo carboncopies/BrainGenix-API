@@ -24,6 +24,26 @@ Neuroglancer is a folder of static files. The API looks for it in
 Path=/opt/BrainGenix/neuroglancer
 ```
 
+Download the build that we keep in this project's package registry, check it, and
+install it, with a link that names the version in use:
+
+```bash
+URL=https://gitlab.braingenix.org/api/v4/projects/carboncopies%2FBrainGenix-API/packages/generic/neuroglancer/2.41.2
+curl -fO "$URL/neuroglancer-2.41.2.tar.gz" && curl -fO "$URL/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS
+
+sudo mkdir -p /opt/BrainGenix
+sudo tar -xzf neuroglancer-2.41.2.tar.gz -C /opt/BrainGenix
+sudo ln -sfn /opt/BrainGenix/neuroglancer-2.41.2 /opt/BrainGenix/neuroglancer
+```
+
+The download needs no sign-in.
+
+The API looks at the folder at each request, so it needs no restart. To go to
+another version, install it beside the old one and change the link.
+
+### Building another version
+
 Build the standard client (not the one in the `neuroglancer` Python package,
 which needs its Python server). This needs Node 22 or later:
 
@@ -34,16 +54,10 @@ npm ci
 npm run build -- --no-typecheck --no-lint
 ```
 
-Then install the result, with a link that names the version in use:
-
-```bash
-sudo mkdir -p /opt/BrainGenix/neuroglancer-2.41.2
-sudo cp dist/client/* LICENSE /opt/BrainGenix/neuroglancer-2.41.2/
-sudo ln -sfn /opt/BrainGenix/neuroglancer-2.41.2 /opt/BrainGenix/neuroglancer
-```
-
-The API looks at the folder at each request, so it needs no restart. To go to
-another version, install it beside the old one and change the link.
+The result is in `dist/client`. Copy its files, with `LICENSE`, to a new
+`/opt/BrainGenix/neuroglancer-<version>` and change the link. The package
+registry also has the source of 2.41.2 (`neuroglancer-2.41.2-source.tar.gz`), in
+case it is no longer on GitHub.
 
 ## When it isn't installed
 
